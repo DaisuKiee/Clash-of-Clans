@@ -19,6 +19,7 @@ import {
   X,
   Menu,
   LogOut,
+  Gift,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
@@ -48,10 +49,11 @@ const THEME_CSS = `
   color: #fff;
   min-height: 100vh;
   background:
-    radial-gradient(ellipse 120% 40% at 50% 100%, #3f8a2a 0 55%, transparent 56%),
-    radial-gradient(circle at 20% 15%, rgba(255,255,255,.35) 0 6%, transparent 7%),
-    radial-gradient(circle at 80% 25%, rgba(255,255,255,.25) 0 5%, transparent 6%),
-    linear-gradient(180deg, var(--af-sky-top), var(--af-sky-bottom));
+    radial-gradient(130% 70% at 50% -10%, rgba(255,200,61,.16), transparent 55%),
+    linear-gradient(180deg, rgba(43,29,12,.82), rgba(26,18,8,.9) 68%, rgba(18,12,6,.96)),
+    url('/assets/backgrounds/homepage.jpg');
+  background-size: cover;
+  background-position: center;
   background-attachment: fixed;
 }
 .af-home .af-display {
@@ -394,6 +396,7 @@ const TABS = [
   { id: 'clans', label: 'Clans', icon: Shield },
   { id: 'organization', label: 'Organization', icon: Users },
   { id: 'announcements', label: 'Announcements', icon: Bell },
+  { id: 'giveaways', label: 'Giveaways', icon: Gift },
   { id: 'sync', label: 'Synchronization', icon: RefreshCw },
 ];
 
@@ -576,6 +579,7 @@ function AdminPage() {
               {activeTab === 'clans' && <ClansTab isAdmin={isAdmin()} ui={ui} />}
               {activeTab === 'organization' && <OrganizationTab isAdmin={isAdmin()} ui={ui} />}
               {activeTab === 'announcements' && <AnnouncementsTab ui={ui} />}
+              {activeTab === 'giveaways' && <GiveawaysTab isAdmin={isAdmin()} ui={ui} />}
               {activeTab === 'sync' && <SyncTab isAdmin={isAdmin()} ui={ui} />}
             </div>
           </main>
@@ -1551,6 +1555,410 @@ function SyncTab({ isAdmin, ui }) {
         </p>
       </section>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Giveaways                                                           */
+/* ------------------------------------------------------------------ */
+
+function GiveawaysTab({ isAdmin, ui }) {
+  const [giveaways, setGiveaways] = useState([]);
+  const [clans, setClans] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [entriesFor, setEntriesFor] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const [gRes, cRes] = await Promise.all([api.getAllGiveaways(), api.getClans()]);
+      setGiveaways(gRes.data.data || []);
+      setClans(cRes.data.data || []);
+    } catch (err) {
+      console.error('Failed to fetch giveaways:', err);
+      setError('We could not load giveaways. Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleDraw = async (g) => {
+    const ok = await ui.confirm({
+      title: 'Draw winners',
+      message: `Randomly draw ${g.numWinners} winner${g.numWinners > 1 ? 's' : ''} for "${g.title}" from ${g.entryCount} entries? This also closes the giveaway.`,
+      confirmLabel: 'Draw winners',
+    });
+    if (!ok) return;
+    setBusyId(g._id);
+    try {
+      const res = await api.drawGiveawayWinners(g._id);
+      const names = (res.data.data?.winners || []).map((w) => w.playerName).join(', ');
+      await fetchData();
+      ui.notify(names ? `Winner(s): ${names}` : 'Winners drawn.');
+    } catch (err) {
+      ui.notify(`Could not draw winners: ${errMsg(err, 'unknown error')}`, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleEnd = async (g) => {
+    const ok = await ui.confirm({
+      title: 'Close giveaway',
+      message: `Close "${g.title}"? No more entries will be accepted.`,
+      confirmLabel: 'Close giveaway',
+    });
+    if (!ok) return;
+    setBusyId(g._id);
+    try {
+      await api.endGiveaway(g._id);
+      await fetchData();
+      ui.notify('Giveaway closed.');
+    } catch (err) {
+      ui.notify(`Could not close it: ${errMsg(err, 'unknown error')}`, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (g) => {
+    const ok = await ui.confirm({
+      title: 'Delete giveaway',
+      message: `Delete "${g.title}"? This removes all its entries and can't be undone.`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    try {
+      await api.deleteGiveaway(g._id);
+      await fetchData();
+      ui.notify('Giveaway deleted.');
+    } catch (err) {
+      ui.notify(`Could not delete it: ${errMsg(err, 'unknown error')}`, 'error');
+    }
+  };
+
+  if (!isAdmin) {
+    return (
+      <Banner tone="warn" icon={AlertCircle}>
+        Giveaways are managed by administrators.
+      </Banner>
+    );
+  }
+
+  if (loading) return <Loading />;
+  if (error) return <ErrorPanel message={error} onRetry={fetchData} />;
+
+  return (
+    <section className="af-panel af-pop p-5 md:p-6">
+      <PanelTitle
+        icon={Gift}
+        right={
+          <button type="button" className="af-btn af-btn--gold" onClick={() => setShowCreate(true)}>
+            <Plus size={18} aria-hidden="true" />
+            New giveaway
+          </button>
+        }
+      >
+        Giveaways
+      </PanelTitle>
+
+      {giveaways.length === 0 ? (
+        <div className="af-inset p-8 text-center">
+          <Gift className="w-12 h-12 mx-auto mb-3" style={{ color: 'var(--af-gold)', opacity: 0.7 }} aria-hidden="true" />
+          <p className="font-bold" style={{ color: '#c9d4ee' }}>
+            No giveaways yet. Start one and pick which clan&apos;s members can enter.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {giveaways.map((g) => {
+            const ended = g.status === 'ended';
+            return (
+              <article key={g._id} className="af-inset p-4">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="flex items-center flex-wrap gap-2 mb-1">
+                      <h3 className="af-display text-xl" style={{ textShadow: 'none', color: 'var(--af-gold)' }}>
+                        {g.title}
+                      </h3>
+                      <span className={`af-pill ${ended ? '' : 'af-pill--on'}`}>{ended ? 'Ended' : 'Live'}</span>
+                    </div>
+                    <p className="font-bold" style={{ color: '#ffe08a' }}>
+                      <Trophy className="w-4 h-4 inline mr-1 -mt-0.5" aria-hidden="true" />{g.prize}
+                    </p>
+                    {g.description && (
+                      <p className="text-sm font-semibold mt-1" style={{ color: '#c9d4ee' }}>{g.description}</p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 mt-2 text-sm font-bold" style={{ color: '#c9d4ee' }}>
+                      <span className="af-pill">{g.entryCount} entries</span>
+                      {g.eligibleClans?.map((c) => (
+                        <span key={c.tag} className="af-pill" style={{ background: '#3d7fd1' }}>{c.name}</span>
+                      ))}
+                      {g.numWinners > 1 && <span className="af-pill af-pill--gold">{g.numWinners} winners</span>}
+                      {g.endAt && <span>Ends {new Date(g.endAt).toLocaleString()}</span>}
+                    </div>
+                    {g.winners?.length > 0 && (
+                      <p className="text-sm font-bold mt-2" style={{ color: 'var(--af-green)' }}>
+                        <Trophy className="w-4 h-4 inline mr-1 -mt-0.5" aria-hidden="true" />
+                        Winner{g.winners.length > 1 ? 's' : ''}: {g.winners.map((w) => w.playerName).join(', ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button type="button" className="af-btn af-btn--plain af-btn--sm" onClick={() => setEntriesFor(g)}>
+                    <Users size={16} aria-hidden="true" /> Entries ({g.entryCount})
+                  </button>
+                  {!ended && (
+                    <button type="button" className="af-btn af-btn--gold af-btn--sm" onClick={() => handleDraw(g)} disabled={busyId === g._id || g.entryCount === 0}>
+                      <Trophy size={16} aria-hidden="true" /> Draw winner{g.numWinners > 1 ? 's' : ''}
+                    </button>
+                  )}
+                  {!ended && (
+                    <button type="button" className="af-btn af-btn--plain af-btn--sm" onClick={() => handleEnd(g)} disabled={busyId === g._id}>
+                      <Clock size={16} aria-hidden="true" /> Close
+                    </button>
+                  )}
+                  <button type="button" className="af-btn af-btn--plain af-btn--sm" onClick={() => setEditing(g)}>
+                    <Edit2 size={16} aria-hidden="true" /> Edit
+                  </button>
+                  <button type="button" className="af-btn af-btn--red af-btn--sm" onClick={() => handleDelete(g)}>
+                    <Trash2 size={16} aria-hidden="true" /> Delete
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {showCreate && (
+        <GiveawayModal
+          clans={clans}
+          onClose={() => setShowCreate(false)}
+          onSuccess={() => {
+            setShowCreate(false);
+            fetchData();
+            ui.notify('Giveaway started.');
+          }}
+        />
+      )}
+      {editing && (
+        <GiveawayModal
+          clans={clans}
+          giveaway={editing}
+          onClose={() => setEditing(null)}
+          onSuccess={() => {
+            setEditing(null);
+            fetchData();
+            ui.notify('Giveaway updated.');
+          }}
+        />
+      )}
+      {entriesFor && <GiveawayEntriesModal giveaway={entriesFor} onClose={() => setEntriesFor(null)} />}
+    </section>
+  );
+}
+
+function GiveawayModal({ clans, giveaway, onClose, onSuccess }) {
+  const editMode = !!giveaway;
+  const toLocalInput = (d) => {
+    if (!d) return '';
+    const dt = new Date(d);
+    const off = dt.getTimezoneOffset();
+    return new Date(dt.getTime() - off * 60000).toISOString().slice(0, 16);
+  };
+
+  const [title, setTitle] = useState(giveaway?.title || '');
+  const [prize, setPrize] = useState(giveaway?.prize || '');
+  const [description, setDescription] = useState(giveaway?.description || '');
+  const [numWinners, setNumWinners] = useState(giveaway?.numWinners || 1);
+  const [endAt, setEndAt] = useState(toLocalInput(giveaway?.endAt));
+  const [eligible, setEligible] = useState(
+    () => new Set((giveaway?.eligibleClanTags || giveaway?.eligibleClans?.map((c) => c.tag) || []))
+  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const toggleClan = (tag) => {
+    setEligible((prev) => {
+      const next = new Set(prev);
+      next.has(tag) ? next.delete(tag) : next.add(tag);
+      return next;
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!title.trim() || !prize.trim()) {
+      setError('Add a title and a prize.');
+      return;
+    }
+    if (eligible.size === 0) {
+      setError('Select at least one eligible clan.');
+      return;
+    }
+
+    const payload = {
+      title: title.trim(),
+      prize: prize.trim(),
+      description: description.trim(),
+      numWinners: Math.max(1, parseInt(numWinners, 10) || 1),
+      endAt: endAt ? new Date(endAt).toISOString() : null,
+      eligibleClanTags: Array.from(eligible),
+    };
+
+    setLoading(true);
+    try {
+      if (editMode) await api.updateGiveaway(giveaway._id, payload);
+      else await api.createGiveaway(payload);
+      onSuccess();
+    } catch (err) {
+      setError(errMsg(err, 'We could not save the giveaway. Try again.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} title={editMode ? 'Edit giveaway' : 'Start a giveaway'}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {error && <Banner tone="error" icon={AlertCircle}>{error}</Banner>}
+
+        <div>
+          <label htmlFor="gv-title" className="af-label">Title</label>
+          <input id="gv-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} className="af-input" placeholder="e.g. Gold Pass Giveaway" disabled={loading} />
+        </div>
+
+        <div>
+          <label htmlFor="gv-prize" className="af-label">Prize</label>
+          <input id="gv-prize" type="text" value={prize} onChange={(e) => setPrize(e.target.value)} className="af-input" placeholder="e.g. 1x Gold Pass" disabled={loading} />
+        </div>
+
+        <div>
+          <label htmlFor="gv-desc" className="af-label">Description (optional)</label>
+          <textarea id="gv-desc" value={description} onChange={(e) => setDescription(e.target.value)} className="af-input" rows={3} placeholder="Rules, how winners are picked, etc." disabled={loading} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="gv-winners" className="af-label">Number of winners</label>
+            <input id="gv-winners" type="number" min={1} value={numWinners} onChange={(e) => setNumWinners(e.target.value)} className="af-input" disabled={loading} />
+          </div>
+          <div>
+            <label htmlFor="gv-end" className="af-label">Ends (optional)</label>
+            <input id="gv-end" type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} className="af-input" disabled={loading} />
+          </div>
+        </div>
+
+        <div>
+          <span className="af-label">Eligible clans</span>
+          <p className="af-help mb-2">Only current members of the clans you tick can enter. Verified by their in-game token.</p>
+          {clans.length === 0 ? (
+            <Banner tone="warn" icon={AlertCircle}>Register a clan first (Clans tab).</Banner>
+          ) : (
+            <div className="space-y-2 max-h-56 overflow-y-auto">
+              {clans.map((clan) => {
+                const tag = (clan.cachedApiData?.tag || clan.clanTag || '').toUpperCase();
+                return (
+                  <label key={clan._id} className="af-inset af-check">
+                    <input type="checkbox" checked={eligible.has(tag)} onChange={() => toggleClan(tag)} disabled={loading} />
+                    <span className="flex items-center gap-2">
+                      {clan.cachedApiData?.badgeUrls?.small && (
+                        <img src={clan.cachedApiData.badgeUrls.small} alt="" width={24} height={24} className="w-6 h-6" />
+                      )}
+                      {clan.name}
+                      {clan.isMainClan && <span className="af-pill af-pill--gold">Main</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <FormActions onCancel={onClose} loading={loading} submitLabel={editMode ? 'Save changes' : 'Start giveaway'} loadingLabel="Saving…" />
+      </form>
+    </Modal>
+  );
+}
+
+function GiveawayEntriesModal({ giveaway, onClose }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        const res = await api.getGiveawayEntries(giveaway._id);
+        if (!cancelled) setData(res.data.data);
+      } catch (err) {
+        if (!cancelled) setError(errMsg(err, 'Could not load entries.'));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [giveaway._id]);
+
+  const winnerTags = new Set((data?.winners || []).map((w) => (w.playerTag || '').toUpperCase()));
+
+  return (
+    <Modal onClose={onClose} title={`Entries — ${giveaway.title}`}>
+      {loading ? (
+        <Loading rows={3} />
+      ) : error ? (
+        <Banner tone="error" icon={AlertCircle}>{error}</Banner>
+      ) : !data?.entries?.length ? (
+        <p className="font-bold" style={{ color: '#c9d4ee' }}>No entries yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="af-table">
+            <thead>
+              <tr>
+                <th scope="col">Player</th>
+                <th scope="col">Tag</th>
+                <th scope="col">Clan</th>
+                <th scope="col">TH</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.entries.map((e) => {
+                const won = winnerTags.has((e.playerTag || '').toUpperCase());
+                return (
+                  <tr key={e.playerTag}>
+                    <td style={{ color: won ? 'var(--af-gold)' : '#ffe08a' }}>
+                      {won && <Trophy className="w-4 h-4 inline mr-1 -mt-0.5" aria-hidden="true" />}
+                      {e.playerName}
+                    </td>
+                    <td style={{ color: '#c9d4ee' }}>{e.playerTag}</td>
+                    <td style={{ color: '#c9d4ee' }}>{e.clanName || '—'}</td>
+                    <td>{e.townHallLevel || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
   );
 }
 
