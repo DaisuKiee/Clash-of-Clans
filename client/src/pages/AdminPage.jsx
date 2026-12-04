@@ -1621,6 +1621,29 @@ function GiveawaysTab({ isAdmin, ui }) {
     }
   };
 
+  const handleReroll = async (g) => {
+    const hadWinners = g.winners?.length > 0;
+    const ok = await ui.confirm({
+      title: 'Reroll winners',
+      message: hadWinners
+        ? `Discard the current winner${g.winners.length > 1 ? 's' : ''} and randomly draw ${g.numWinners} new winner${g.numWinners > 1 ? 's' : ''} for "${g.title}" from its ${g.entryCount} entries?`
+        : `Randomly draw ${g.numWinners} winner${g.numWinners > 1 ? 's' : ''} for "${g.title}" from its ${g.entryCount} entries?`,
+      confirmLabel: 'Reroll',
+    });
+    if (!ok) return;
+    setBusyId(g._id);
+    try {
+      const res = await api.drawGiveawayWinners(g._id);
+      const names = (res.data.data?.winners || []).map((w) => w.playerName).join(', ');
+      await fetchData();
+      ui.notify(names ? `New winner(s): ${names}` : 'Winners rerolled.');
+    } catch (err) {
+      ui.notify(`Could not reroll: ${errMsg(err, 'unknown error')}`, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleEnd = async (g) => {
     const ok = await ui.confirm({
       title: 'Close giveaway',
@@ -1737,6 +1760,11 @@ function GiveawaysTab({ isAdmin, ui }) {
                   {!ended && (
                     <button type="button" className="af-btn af-btn--plain af-btn--sm" onClick={() => handleEnd(g)} disabled={busyId === g._id}>
                       <Clock size={16} aria-hidden="true" /> Close
+                    </button>
+                  )}
+                  {ended && g.entryCount > 0 && (
+                    <button type="button" className="af-btn af-btn--gold af-btn--sm" onClick={() => handleReroll(g)} disabled={busyId === g._id}>
+                      <RefreshCw size={16} className={busyId === g._id ? 'animate-spin af-spin' : ''} aria-hidden="true" /> {g.winners?.length > 0 ? 'Reroll' : 'Draw winners'}
                     </button>
                   )}
                   <button type="button" className="af-btn af-btn--plain af-btn--sm" onClick={() => setEditing(g)}>

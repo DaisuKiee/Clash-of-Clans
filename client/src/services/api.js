@@ -28,8 +28,23 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Unauthorized - clear token and redirect to login
+    const { config, response } = error;
+
+    // Some PUBLIC endpoints return 401 to mean "the in-game API token you
+    // submitted is invalid/expired" — NOT "your admin session expired." These
+    // must never bounce the visitor to the login page; the component shows the
+    // real message ("grab a fresh token") instead.
+    const url = config?.url || '';
+    const isTokenVerificationCall =
+      url.includes('/verify-player') || /\/giveaways\/[^/]+\/enter$/.test(url);
+
+    // Only a 401 on a request that actually carried our auth token means the
+    // admin/mod session is gone. Public calls (no Authorization header) never
+    // trigger a logout redirect.
+    const wasAuthenticated = !!config?.headers?.Authorization;
+
+    if (response?.status === 401 && wasAuthenticated && !isTokenVerificationCall) {
+      // A genuine expired/invalid session on a protected route — sign out.
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/login';
