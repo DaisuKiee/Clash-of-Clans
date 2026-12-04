@@ -12,6 +12,7 @@ import LeaderboardsPage from './pages/LeaderboardsPage';
 import GoldPassPage from './pages/GoldPassPage';
 import NewsPage from './pages/NewsPage';
 import JoinPage from './pages/JoinPage';
+import GiveawayPage from './pages/GiveawayPage';
 import ClanWarPage from './pages/ClanWarPage';
 import WarOpponentPage from './pages/WarOpponentPage';
 import AdminPage from './pages/AdminPage';
@@ -65,6 +66,7 @@ function App() {
         <Route path="gold-pass" element={<GoldPassPage />} />
         <Route path="news" element={<NewsPage />} />
         <Route path="join" element={<JoinPage />} />
+        <Route path="giveaway" element={<GiveawayPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

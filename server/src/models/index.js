@@ -4,6 +4,7 @@ import Player from './Player.js';
 import Administrator from './Administrator.js';
 import Announcement from './Announcement.js';
 import Snapshot from './Snapshot.js';
+import Giveaway from './Giveaway.js';
 
 export {
   Organization,
@@ -12,4 +13,5 @@ export {
   Administrator,
   Announcement,
   Snapshot,
+  Giveaway,
 };

@@ -41,6 +41,13 @@ const config = {
   // Cache Configuration
   cacheTTL: 300, // 5 minutes in seconds
   cacheCheckPeriod: 600, // 10 minutes in seconds
+
+  // Web Push (VAPID) — for giveaway winner notifications. Generate a keypair with
+  // `node --input-type=module -e "import {generateVAPIDKeys} from 'web-push'; console.log(generateVAPIDKeys())"`.
+  // If unset, push simply stays disabled (entries/draws still work, just no notifications).
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
+  vapidSubject: process.env.VAPID_SUBJECT || 'mailto:admin@alwaysfilipino.example',
 };
 
 // Validate environment variables.

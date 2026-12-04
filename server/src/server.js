@@ -76,6 +76,7 @@ import authRoutes from './routes/authRoutes.js';
 import announcementRoutes from './routes/announcementRoutes.js';
 import syncRoutes from './routes/syncRoutes.js';
 import gameRoutes from './routes/gameRoutes.js';
+import giveawayRoutes from './routes/giveawayRoutes.js';
 
 // Import sync service
 import syncService from './services/syncService.js';
@@ -88,6 +89,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/sync', syncRoutes);
 app.use('/api/game', gameRoutes);
+app.use('/api/giveaways', giveawayRoutes);
 
 // 404 handler
 app.use((req, res) => {

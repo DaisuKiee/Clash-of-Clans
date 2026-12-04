@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Shield,
@@ -34,8 +35,6 @@ const THEME_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800&display=swap');
 
 .af-home {
-  --af-sky-top: #4aa8f0;
-  --af-sky-bottom: #1d5fb8;
   --af-panel: #34456b;
   --af-panel-dark: #243252;
   --af-panel-edge: #141c33;
@@ -56,7 +55,7 @@ const THEME_CSS = `
   background-position: center;
   background-attachment: fixed;
 }
-.af-home .af-display {
+.af-home .af-display, .af-backdrop .af-display {
   font-family: 'Lilita One', 'Nunito', sans-serif;
   letter-spacing: .02em;
   text-shadow:
@@ -202,8 +201,16 @@ const THEME_CSS = `
 .af-banner--error { background: rgba(229,72,63,.35); }
 
 /* Modal and toast */
-.af-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(10,16,34,.72); }
-.af-modal { width: 100%; max-width: 32rem; max-height: 90vh; overflow-y: auto; }
+.af-backdrop {
+  /* carries its own tokens + font so it renders correctly as a body-level portal */
+  --af-panel: #34456b; --af-panel-dark: #243252; --af-panel-edge: #141c33;
+  --af-gold: #ffc83d; --af-gold-deep: #e58b12;
+  --af-green: #8ed12e; --af-green-deep: #4c9a12; --af-red: #e5483f; --af-red-deep: #a8241d;
+  font-family: 'Nunito', system-ui, sans-serif; color: #fff;
+  position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: rgba(10,16,34,.72);
+}
+.af-modal-wrap { display: flex; align-items: center; justify-content: center; min-height: 100%; padding: 2rem 1rem; }
+.af-modal { width: 100%; max-width: 32rem; }
 .af-toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 2rem); }
 
 @keyframes af-shimmer { 100% { transform: translateX(100%); } }
@@ -354,21 +361,24 @@ function Modal({ title, onClose, children }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  return (
-    <div
-      className="af-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="af-panel af-modal af-pop p-5 md:p-6" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <h2 className="af-display text-2xl">{title}</h2>
-          <button type="button" className="af-icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
+  return createPortal(
+    <div className="af-backdrop">
+      <div
+        className="af-modal-wrap"
+        onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      >
+        <div className="af-panel af-modal af-pop p-5 md:p-6" role="dialog" aria-modal="true" aria-label={title}>
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <h2 className="af-display text-2xl">{title}</h2>
+            <button type="button" className="af-icon-btn" onClick={onClose} aria-label="Close">
+              <X size={18} />
+            </button>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

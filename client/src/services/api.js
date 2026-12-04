@@ -74,6 +74,20 @@ const apiService = {
   getGoldPass: () => api.get('/game/goldpass'),
   getNews: () => api.get('/game/news'),
 
+  // Giveaways
+  getGiveaways: () => api.get('/giveaways'),
+  getGiveaway: (id) => api.get(`/giveaways/${id}`),
+  enterGiveaway: (id, data) => api.post(`/giveaways/${id}/enter`, data),
+  getVapidKey: () => api.get('/giveaways/vapid-public-key'),
+  // admin
+  getAllGiveaways: () => api.get('/giveaways/all'),
+  getGiveawayEntries: (id) => api.get(`/giveaways/${id}/entries`),
+  createGiveaway: (data) => api.post('/giveaways', data),
+  updateGiveaway: (id, data) => api.put(`/giveaways/${id}`, data),
+  endGiveaway: (id) => api.post(`/giveaways/${id}/end`),
+  drawGiveawayWinners: (id) => api.post(`/giveaways/${id}/draw`),
+  deleteGiveaway: (id) => api.delete(`/giveaways/${id}`),
+
   // Auth
   login: (credentials) => api.post('/auth/login', credentials),
   verifyPlayer: (data) => api.post('/auth/verify-player', data),
