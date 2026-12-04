@@ -76,6 +76,7 @@ const apiService = {
 
   // Auth
   login: (credentials) => api.post('/auth/login', credentials),
+  verifyPlayer: (data) => api.post('/auth/verify-player', data),
   register: (data) => api.post('/auth/register', data),
   getMe: () => api.get('/auth/me'),
   updatePassword: (data) => api.put('/auth/password', data),

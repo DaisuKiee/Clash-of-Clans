@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users, Trophy, Crown, Newspaper, Swords, Shield, ArrowRight,
-  Sparkles, Flame, ChevronDown, Star, ExternalLink,
+  Flame, ChevronDown, Star, ExternalLink,
 } from 'lucide-react';
 import apiService from '../services/api';
 import { formatNumber } from '../utils/formatters';
@@ -223,7 +223,7 @@ function HomePage() {
               <Shield className="w-16 h-16" style={{ color: 'var(--af-gold)' }} aria-hidden="true" />
             )}
           </span>
-          <span className="af-kicker"><Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Clash of Clans Community</span>
+          <span className="af-kicker">Clash of Clans Community</span>
           <h1 style={{ fontSize: 'clamp(2.4rem, 9vw, 5rem)', textShadow: '0 4px 0 rgba(0,0,0,.5), 0 0 30px rgba(255,200,61,.3)' }}>
             {orgName}
           </h1>

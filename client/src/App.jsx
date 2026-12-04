@@ -11,6 +11,7 @@ import PlayerProfilePage from './pages/PlayerProfilePage';
 import LeaderboardsPage from './pages/LeaderboardsPage';
 import GoldPassPage from './pages/GoldPassPage';
 import NewsPage from './pages/NewsPage';
+import JoinPage from './pages/JoinPage';
 import ClanWarPage from './pages/ClanWarPage';
 import WarOpponentPage from './pages/WarOpponentPage';
 import AdminPage from './pages/AdminPage';
@@ -39,8 +40,18 @@ function App() {
 
   return (
     <Routes>
-      {/* Login page without main layout */}
+      {/* Standalone pages (no public site header/footer) */}
       <Route path="/login" element={<LoginPage />} />
+
+      {/* Admin dashboard — its own shell, outside the public layout */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <AdminPage />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Main layout routes */}
       <Route path="/" element={<MainLayout />}>
@@ -53,17 +64,8 @@ function App() {
         <Route path="leaderboards" element={<LeaderboardsPage />} />
         <Route path="gold-pass" element={<GoldPassPage />} />
         <Route path="news" element={<NewsPage />} />
-        
-        {/* Protected admin route */}
-        <Route
-          path="admin"
-          element={
-            <ProtectedRoute>
-              <AdminPage />
-            </ProtectedRoute>
-          }
-        />
-        
+        <Route path="join" element={<JoinPage />} />
+
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

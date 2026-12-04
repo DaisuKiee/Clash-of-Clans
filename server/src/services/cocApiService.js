@@ -273,6 +273,40 @@ class CocApiService {
   }
 
   /**
+   * Verify that a player owns their account, using the short-lived API token
+   * from the game (Settings → More Settings → API Token).
+   *
+   * This is the ONLY write-ish endpoint in the CoC API, and it changes nothing
+   * in-game — it only answers "does this token belong to this player tag?".
+   * Returns true when the token is valid for the tag, false otherwise.
+   */
+  async verifyPlayerToken(playerTag, token) {
+    if (!isValidTag(playerTag)) {
+      throw new Error('Invalid player tag format');
+    }
+    if (!token || typeof token !== 'string' || !token.trim()) {
+      throw new Error('Missing player API token');
+    }
+
+    const normalizedTag = normalizeTag(playerTag);
+    const encodedTag = encodeTag(normalizedTag);
+    const endpoint = `/players/${encodedTag}/verifytoken`;
+
+    try {
+      // POST, and deliberately NOT cached — this is a verification action.
+      const response = await apiClient.post(endpoint, { token: token.trim() });
+      return response.data?.status === 'ok';
+    } catch (error) {
+      // A tag that doesn't exist just means "not verified", not a server fault.
+      if (error.response && error.response.status === 404) {
+        return false;
+      }
+      // 403 (bad server key / IP), 429, 5xx etc. are real failures — surface them.
+      throw new Error(`Failed to verify player token: ${extractErrorMessage(error)}`);
+    }
+  }
+
+  /**
    * Get capital raid seasons
    */
   async getCapitalRaidSeasons(clanTag, limit = 10) {

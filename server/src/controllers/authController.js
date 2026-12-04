@@ -1,7 +1,9 @@
 import jwt from 'jsonwebtoken';
-import { Administrator } from '../models/index.js';
+import { Administrator, Clan } from '../models/index.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import config from '../config/env.js';
+import cocApiService from '../services/cocApiService.js';
+import { isValidTag, normalizeTag } from '../utils/cocApiHelper.js';
 
 /**
  * Generate JWT token
@@ -19,6 +21,27 @@ const generateToken = (user) => {
     }
   );
 };
+
+/**
+ * Generate a lightweight "member" JWT for a verified player.
+ * It carries the player tag (no admin id/role) so it can never reach
+ * admin-gated routes, which require role admin/moderator/viewer.
+ */
+const generateMemberToken = (playerTag, name) =>
+  jwt.sign(
+    { playerTag, name, role: 'member' },
+    config.jwtSecret,
+    { expiresIn: config.jwtExpiresIn }
+  );
+
+/**
+ * Build the in-game "open clan profile" deep-link for a clan tag.
+ * Matches the format the client already uses on the Home/Clans pages.
+ */
+const buildJoinUrl = (clanTag) =>
+  clanTag
+    ? `https://link.clashofclans.com/en?action=OpenClanProfile&tag=${encodeURIComponent(normalizeTag(clanTag))}`
+    : null;
 
 /**
  * @desc    Register admin
@@ -130,6 +153,102 @@ export const login = asyncHandler(async (req, res) => {
       role: user.role,
       permissions: user.permissions,
       token,
+    },
+  });
+});
+
+/**
+ * @desc    Verify a player owns their Clash of Clans account, using the
+ *          in-game API token (Settings → More Settings → API Token).
+ *          On success, returns a light player profile plus the in-game
+ *          deep-link to request to join our main clan.
+ * @route   POST /api/auth/verify-player
+ * @access  Public
+ *
+ * NOTE: the CoC API cannot make a player join a clan — no such endpoint exists.
+ * This proves ownership, then hands the player off to the game to request to
+ * join; an officer approves in-game.
+ */
+export const verifyPlayer = asyncHandler(async (req, res) => {
+  const { playerTag, token } = req.body;
+
+  if (!playerTag || !token) {
+    return res.status(400).json({
+      success: false,
+      error: 'Please provide your player tag and in-game API token.',
+    });
+  }
+
+  if (!isValidTag(playerTag)) {
+    return res.status(400).json({
+      success: false,
+      error: "That doesn't look like a valid player tag (e.g. #ABC123).",
+    });
+  }
+
+  // Ask the CoC API whether this token belongs to this tag.
+  let verified;
+  try {
+    verified = await cocApiService.verifyPlayerToken(playerTag, token);
+  } catch (err) {
+    // Server-side failure (bad/IP-locked key, rate limit, API down).
+    return res.status(502).json({
+      success: false,
+      error: 'Could not reach the Clash of Clans API to verify right now. Please try again shortly.',
+    });
+  }
+
+  if (!verified) {
+    return res.status(401).json({
+      success: false,
+      error: 'Verification failed. Check your tag, and make sure the token is fresh — in-game tokens expire quickly, so copy a new one and try again.',
+    });
+  }
+
+  // Ownership proven. Pull a light profile for display (non-fatal if it fails).
+  let player = null;
+  try {
+    const p = await cocApiService.getPlayer(playerTag);
+    player = {
+      tag: p.tag,
+      name: p.name,
+      townHallLevel: p.townHallLevel,
+      expLevel: p.expLevel,
+      trophies: p.trophies,
+      league: p.league || null,
+      clan: p.clan
+        ? { tag: p.clan.tag, name: p.clan.name, badgeUrls: p.clan.badgeUrls }
+        : null,
+    };
+  } catch {
+    /* profile is a nicety, not required for verification */
+  }
+
+  // Our main clan → deep-link to join in-game.
+  const mainClan = await Clan.findOne({ isMainClan: true }).lean();
+  const joinUrl = mainClan ? buildJoinUrl(mainClan.clanTag) : null;
+  const alreadyMember = !!(
+    player?.clan &&
+    mainClan &&
+    normalizeTag(player.clan.tag) === normalizeTag(mainClan.clanTag)
+  );
+
+  const memberToken = generateMemberToken(
+    player?.tag || normalizeTag(playerTag),
+    player?.name
+  );
+
+  res.json({
+    success: true,
+    data: {
+      verified: true,
+      player,
+      mainClan: mainClan
+        ? { name: mainClan.name, tag: mainClan.clanTag, slug: mainClan.slug }
+        : null,
+      joinUrl,
+      alreadyMember,
+      token: memberToken,
     },
   });
 });

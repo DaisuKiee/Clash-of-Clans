@@ -2,6 +2,7 @@ import express from 'express';
 import {
   register,
   login,
+  verifyPlayer,
   getMe,
   updatePassword,
   getAdministrators,
@@ -15,6 +16,8 @@ const router = express.Router();
 
 // Public routes with rate limiting
 router.post('/login', authLimiter, login);
+// Player account verification (in-game API token) — rate-limited like login.
+router.post('/verify-player', authLimiter, verifyPlayer);
 
 // Protected routes
 router.get('/me', authenticate, getMe);

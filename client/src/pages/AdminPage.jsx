@@ -17,9 +17,12 @@ import {
   Swords,
   Pin,
   X,
+  Menu,
+  LogOut,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
+import { clanBadgeFromClan } from '../utils/favicon';
 import { formatRelativeTime, formatNumber } from '../utils/formatters';
 
 /* ------------------------------------------------------------------ */
@@ -213,8 +216,67 @@ const THEME_CSS = `
 
 @media (prefers-reduced-motion: reduce) {
   .af-pop, .af-skel::after { animation: none; }
-  .af-btn, .af-tab, .af-icon-btn { transition: none; }
+  .af-btn, .af-tab, .af-icon-btn, .af-sidebar { transition: none; }
   .af-icon-btn .af-spin, .af-spin { animation: none !important; }
+}
+
+/* Dashboard shell */
+.af-shell { display: flex; min-height: 100vh; }
+.af-sidebar {
+  position: sticky; top: 0; align-self: flex-start; z-index: 50;
+  width: 250px; flex-shrink: 0; height: 100vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: .3rem; padding: 1.1rem .8rem;
+  background: linear-gradient(180deg, #2a3a5e, #19233d);
+  border-right: 4px solid var(--af-panel-edge);
+  box-shadow: 4px 0 18px rgba(0,0,0,.3);
+}
+.af-side-brand {
+  display: flex; align-items: center; gap: .6rem;
+  padding: .2rem .4rem 1rem; margin-bottom: .6rem;
+  border-bottom: 2px solid rgba(255,255,255,.1);
+}
+.af-side-crest {
+  width: 44px; height: 44px; border-radius: 11px; flex-shrink: 0; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: #19233d; border: 2px solid var(--af-gold);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25);
+}
+.af-side-link {
+  display: flex; align-items: center; gap: .7rem; width: 100%;
+  font-weight: 800; font-size: .95rem; color: #d7e0f5; text-align: left;
+  padding: .62rem .8rem; border-radius: 12px; border: 2px solid transparent;
+  background: transparent; cursor: pointer; transition: background .15s, color .15s;
+}
+.af-side-link:hover { background: rgba(255,255,255,.08); color: #fff; }
+.af-side-link[aria-current='true'] {
+  background: linear-gradient(180deg, var(--af-gold), var(--af-gold-deep));
+  color: #3b2a14; border-color: var(--af-panel-edge);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.4), 0 3px 0 var(--af-panel-edge);
+}
+.af-side-foot {
+  margin-top: auto; padding-top: .8rem; display: flex; flex-direction: column; gap: .4rem;
+  border-top: 2px solid rgba(255,255,255,.1);
+}
+.af-topbar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .75rem 1.1rem;
+  background: linear-gradient(180deg, #34456b, #243252);
+  border-bottom: 4px solid var(--af-panel-edge);
+  box-shadow: 0 4px 14px rgba(0,0,0,.3);
+}
+.af-hamb { display: none; }
+.af-scrim { display: none; }
+@media (max-width: 860px) {
+  .af-sidebar {
+    position: fixed; top: 0; left: 0; height: 100vh;
+    transform: translateX(-100%); transition: transform .22s ease;
+  }
+  .af-sidebar.is-open { transform: translateX(0); }
+  .af-hamb { display: inline-flex; }
+  .af-scrim.is-open {
+    display: block; position: fixed; inset: 0; z-index: 45; background: rgba(10,16,34,.6);
+  }
 }
 `;
 
@@ -336,9 +398,11 @@ const TABS = [
 ];
 
 function AdminPage() {
-  const { isAuthenticated, isAdmin, user } = useAuth();
+  const { isAuthenticated, isAdmin, user, logout } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [badge, setBadge] = useState(null);
   const [toast, setToast] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const toastTimer = useRef(null);
@@ -348,6 +412,35 @@ function AdminPage() {
       navigate('/login', { state: { from: { pathname: '/admin' } } });
     }
   }, [isAuthenticated, navigate]);
+
+  // Main clan badge for the sidebar brand (graceful if unavailable).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.getClans();
+        const clans = res?.data?.data || [];
+        const main = clans.find((c) => c.isMainClan) || clans[0];
+        const b = clanBadgeFromClan(main);
+        if (!cancelled && b) setBadge(b);
+      } catch {
+        /* keep the shield fallback */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const selectTab = (id) => {
+    setActiveTab(id);
+    setSidebarOpen(false);
+  };
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
@@ -380,58 +473,114 @@ function AdminPage() {
     );
   }
 
+  const activeLabel = TABS.find((t) => t.id === activeTab)?.label || 'Dashboard';
+
   return (
     <div className="af-home">
       <style>{THEME_CSS}</style>
 
-      <main className="max-w-6xl mx-auto px-4 pt-10 pb-24">
-        {/* Header */}
-        <header className="flex items-center justify-between flex-wrap gap-4 mb-6">
-          <div>
-            <h1 className="af-display" style={{ fontSize: 'clamp(2rem, 6vw, 3.25rem)', lineHeight: 1, color: 'var(--af-gold)' }}>
-              Admin panel
-            </h1>
-            <p className="font-bold mt-2" style={{ textShadow: '0 2px 0 rgba(20,28,51,.7)' }}>
-              Signed in as {user?.username}
-              {user?.role ? ` (${user.role})` : ''}
-            </p>
+      <div className="af-shell">
+        {/* Mobile scrim */}
+        <div
+          className={`af-scrim ${sidebarOpen ? 'is-open' : ''}`}
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+
+        {/* Sidebar */}
+        <aside className={`af-sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-label="Admin navigation">
+          <div className="af-side-brand">
+            <span className="af-side-crest">
+              {badge ? (
+                <img src={badge} alt="" className="w-9 h-9 object-contain" />
+              ) : (
+                <Shield className="w-6 h-6" style={{ color: 'var(--af-gold)' }} aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <div className="af-display text-lg" style={{ color: 'var(--af-gold)', textShadow: 'none' }}>
+                Always Filipino
+              </div>
+              <div className="text-xs font-bold" style={{ color: '#aebbd8' }}>Admin console</div>
+            </div>
           </div>
-          <button type="button" className="af-btn af-btn--plain af-btn--sm" onClick={() => navigate('/')}>
-            Back to site
-          </button>
-        </header>
 
-        {/* Tabs */}
-        <div className="flex gap-2 overflow-x-auto pb-2 mb-6" role="tablist" aria-label="Admin sections">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            return (
+          <nav className="flex flex-col gap-1" aria-label="Sections">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className="af-side-link"
+                  aria-current={activeTab === tab.id}
+                  onClick={() => selectTab(tab.id)}
+                >
+                  <Icon size={18} aria-hidden="true" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="af-side-foot">
+            <button type="button" className="af-side-link" onClick={() => navigate('/')}>
+              <Info size={18} aria-hidden="true" />
+              Back to site
+            </button>
+            <button type="button" className="af-side-link" onClick={handleLogout} style={{ color: '#ff9a93' }}>
+              <LogOut size={18} aria-hidden="true" />
+              Log out
+            </button>
+          </div>
+        </aside>
+
+        {/* Content column */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Admin top bar */}
+          <header className="af-topbar">
+            <div className="flex items-center gap-3 min-w-0">
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                id={`tab-${tab.id}`}
-                aria-selected={activeTab === tab.id}
-                aria-controls="admin-panel"
-                className="af-tab"
-                onClick={() => setActiveTab(tab.id)}
+                className="af-icon-btn af-hamb"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation"
               >
-                <Icon size={16} aria-hidden="true" />
-                {tab.label}
+                <Menu size={20} />
               </button>
-            );
-          })}
-        </div>
+              <h1 className="af-display text-2xl md:text-3xl truncate" style={{ color: 'var(--af-gold)' }}>
+                {activeLabel}
+              </h1>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="text-right hidden sm:block leading-tight">
+                <div className="font-extrabold text-sm" style={{ color: '#fff' }}>{user?.username}</div>
+                {user?.role && (
+                  <div className="text-xs font-bold capitalize" style={{ color: '#aebbd8' }}>{user.role}</div>
+                )}
+              </div>
+              <span
+                className="flex items-center justify-center w-9 h-9 rounded-full shrink-0"
+                style={{ background: 'var(--af-gold)', color: '#3b2a14', fontWeight: 800, border: '2px solid var(--af-panel-edge)' }}
+                aria-hidden="true"
+              >
+                {(user?.username || '?').charAt(0).toUpperCase()}
+              </span>
+            </div>
+          </header>
 
-        {/* Content */}
-        <div id="admin-panel" role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
-          {activeTab === 'dashboard' && <DashboardTab ui={ui} />}
-          {activeTab === 'clans' && <ClansTab isAdmin={isAdmin()} ui={ui} />}
-          {activeTab === 'organization' && <OrganizationTab isAdmin={isAdmin()} ui={ui} />}
-          {activeTab === 'announcements' && <AnnouncementsTab ui={ui} />}
-          {activeTab === 'sync' && <SyncTab isAdmin={isAdmin()} ui={ui} />}
+          {/* Content */}
+          <main className="flex-1 px-4 md:px-8 py-6 pb-24 w-full max-w-6xl mx-auto">
+            <div id="admin-panel" role="tabpanel" aria-label={activeLabel}>
+              {activeTab === 'dashboard' && <DashboardTab ui={ui} />}
+              {activeTab === 'clans' && <ClansTab isAdmin={isAdmin()} ui={ui} />}
+              {activeTab === 'organization' && <OrganizationTab isAdmin={isAdmin()} ui={ui} />}
+              {activeTab === 'announcements' && <AnnouncementsTab ui={ui} />}
+              {activeTab === 'sync' && <SyncTab isAdmin={isAdmin()} ui={ui} />}
+            </div>
+          </main>
         </div>
-      </main>
+      </div>
 
       {/* Confirm dialog */}
       {confirmState && (

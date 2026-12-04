@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, X, Shield, Users, Trophy, Swords, Crown, Newspaper, ChevronDown } from 'lucide-react';
+import { Menu, X, Shield, Users, Trophy, Swords, Crown, Newspaper, UserPlus, ChevronDown } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
 import { clanBadgeFromClan } from '../utils/favicon';
@@ -61,6 +61,7 @@ function Navigation() {
     { to: '/leaderboards', label: 'Leaderboards', icon: Trophy },
     { to: '/gold-pass', label: 'Gold Pass', icon: Crown },
     { to: '/news', label: 'News', icon: Newspaper },
+    { to: '/join', label: 'Join', icon: UserPlus },
   ];
 
   // Fetch clans for the clan selector

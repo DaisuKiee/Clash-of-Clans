@@ -12,6 +12,11 @@ import {
   ArrowLeft,
   Gift,
   Target,
+  Medal,
+  Coins,
+  Flame,
+  ChevronDown,
+  Crown,
 } from 'lucide-react';
 import apiService from '../services/api';
 import { formatNumber, formatTag, formatRelativeTime } from '../utils/formatters';
@@ -218,6 +223,167 @@ function SectionTitle({ icon: Icon, children }) {
       <Icon className="w-6 h-6" style={{ color: 'var(--af-gold)' }} aria-hidden="true" />
       {children}
     </h2>
+  );
+}
+
+// CoC timestamps look like "20231225T100000.000Z" — not valid Date input.
+const parseCocDate = (t) => {
+  if (!t) return null;
+  const m = String(t).match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})\.(\d{3})Z$/);
+  const d = m
+    ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${m[7]}Z`)
+    : new Date(t);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const fmtRaidRange = (start, end) => {
+  const s = parseCocDate(start);
+  const e = parseCocDate(end);
+  if (!s) return 'Raid weekend';
+  const opts = { month: 'short', day: 'numeric' };
+  const sStr = s.toLocaleDateString('en-US', opts);
+  return e ? `${sStr} – ${e.toLocaleDateString('en-US', opts)}` : sStr;
+};
+
+function RaidStat({ icon: Icon, value, label, color = 'var(--af-gold)' }) {
+  return (
+    <div className="af-inset p-2.5 flex items-center gap-2">
+      <Icon className="w-5 h-5 shrink-0" style={{ color }} aria-hidden="true" />
+      <div className="min-w-0 leading-tight">
+        <p className="font-extrabold text-sm" style={{ color: '#fff' }}>{value}</p>
+        <p className="text-[0.68rem] font-bold uppercase tracking-wide" style={{ color: '#9fb0d0' }}>
+          {label}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One Clan Capital raid weekend, rendered from the full
+ * ClanCapitalRaidSeason API object (summary stats always shown; top raiders +
+ * the list of clans we raided revealed on expand).
+ */
+function RaidWeekend({ raid, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const ongoing = raid.state === 'ongoing';
+
+  const topRaiders = [...(raid.members || [])]
+    .sort((a, b) => (b.capitalResourcesLooted || 0) - (a.capitalResourcesLooted || 0))
+    .slice(0, 6);
+
+  const attackLog = (raid.attackLog || []).filter(
+    (a) => (a.districtsDestroyed || 0) > 0 || (a.attackCount || 0) > 0
+  );
+
+  return (
+    <div className="af-inset p-3 md:p-4">
+      {/* Header — click to expand */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-3 text-left"
+        aria-expanded={open}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="af-chip"
+            style={ongoing ? { background: 'var(--af-gold)', color: '#3a2400' } : undefined}
+          >
+            {ongoing ? 'Ongoing' : 'Ended'}
+          </span>
+          <span className="font-extrabold truncate" style={{ color: '#ffe08a' }}>
+            {fmtRaidRange(raid.startTime, raid.endTime)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="font-extrabold" style={{ color: 'var(--af-gold)' }}>
+            {formatNumber(raid.capitalTotalLoot || 0)}
+          </span>
+          <Coins className="w-4 h-4" style={{ color: 'var(--af-gold)' }} aria-hidden="true" />
+          <ChevronDown
+            className={`w-5 h-5 transition-transform ${open ? 'rotate-180' : ''}`}
+            style={{ color: '#9fb0d0' }}
+            aria-hidden="true"
+          />
+        </div>
+      </button>
+
+      {/* Summary stats — always visible */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
+        <RaidStat icon={Swords} value={raid.raidsCompleted || 0} label="Raids won" />
+        <RaidStat icon={Flame} value={raid.enemyDistrictsDestroyed || 0} label="Districts" color="#ff8a5c" />
+        <RaidStat icon={Target} value={raid.totalAttacks || 0} label="Attacks" color="#8fd0ff" />
+        <RaidStat icon={Medal} value={formatNumber(raid.offensiveReward || 0)} label="Raid medals" color="#ffd36b" />
+      </div>
+
+      {open && (
+        <div className="mt-4 space-y-4">
+          {/* Top raiders */}
+          {topRaiders.length > 0 && (
+            <div>
+              <h4 className="font-extrabold text-sm mb-2 flex items-center gap-1.5" style={{ color: '#ffe08a' }}>
+                <Crown className="w-4 h-4" aria-hidden="true" /> Top raiders
+              </h4>
+              <div className="space-y-1.5">
+                {topRaiders.map((m, i) => (
+                  <div key={m.tag || i} className="flex items-center gap-2 text-sm font-bold">
+                    <span className="w-5 text-center shrink-0" style={{ color: '#9fb0d0' }}>{i + 1}</span>
+                    <span className="flex-1 truncate" style={{ color: '#fff' }}>{m.name}</span>
+                    <span className="shrink-0" style={{ color: '#8fd0ff' }}>
+                      {m.attacks || 0}/{(m.attackLimit || 0) + (m.bonusAttackLimit || 0)} atk
+                    </span>
+                    <span className="shrink-0 text-right" style={{ color: 'var(--af-gold)', minWidth: '4.5rem' }}>
+                      {formatNumber(m.capitalResourcesLooted || 0)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Clans we raided (offense attack log) */}
+          {attackLog.length > 0 && (
+            <div>
+              <h4 className="font-extrabold text-sm mb-2 flex items-center gap-1.5" style={{ color: '#ffe08a' }}>
+                <Swords className="w-4 h-4" aria-hidden="true" /> Clans raided ({attackLog.length})
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {attackLog.map((a, i) => {
+                  const d = a.defender || {};
+                  const destroyed = a.districtsDestroyed || 0;
+                  const total = a.districtCount || (d.districts ? d.districts.length : 0) || 0;
+                  const cleared = total > 0 && destroyed >= total;
+                  return (
+                    <div key={d.tag || i} className="flex items-center gap-2 text-sm font-bold af-inset p-2">
+                      {d.badgeUrls?.small && (
+                        <img
+                          src={d.badgeUrls.small}
+                          alt=""
+                          className="w-6 h-6 object-contain shrink-0"
+                          onError={handleImageError}
+                        />
+                      )}
+                      <span className="flex-1 truncate" style={{ color: '#fff' }}>{d.name || 'Enemy clan'}</span>
+                      <span className="shrink-0" style={{ color: cleared ? '#6fe39a' : '#9fb0d0' }}>
+                        {destroyed}/{total}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {raid.defensiveReward > 0 && (
+            <p className="text-xs font-bold" style={{ color: '#9fb0d0' }}>
+              Defensive medals earned:{' '}
+              <span style={{ color: 'var(--af-gold)' }}>{formatNumber(raid.defensiveReward)}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -572,15 +738,14 @@ function ClanProfilePage() {
 
             {capitalRaids.length > 0 && (
               <div className="mt-5">
-                <h3 className="af-display text-xl mb-3">Recent raid weekends</h3>
-                <div className="space-y-2">
-                  {capitalRaids.slice(0, 3).map((raid, index) => (
-                    <div key={index} className="af-inset p-3 flex justify-between items-center font-bold">
-                      <span style={{ color: '#c9d4ee' }}>{raid.totalAttacks || 0} attacks</span>
-                      <span style={{ color: 'var(--af-gold)' }}>
-                        {formatNumber(raid.capitalTotalLoot || 0)} gold
-                      </span>
-                    </div>
+                <h3 className="af-display text-xl mb-3">Raid weekends</h3>
+                <div className="space-y-3">
+                  {capitalRaids.slice(0, 5).map((raid, index) => (
+                    <RaidWeekend
+                      key={raid.startTime || index}
+                      raid={raid}
+                      defaultOpen={index === 0}
+                    />
                   ))}
                 </div>
               </div>
