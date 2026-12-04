@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Gift,
   Trophy,
@@ -147,7 +147,7 @@ const timeLeft = (endAt, now = Date.now()) => {
 /*  One giveaway card                                                  */
 /* ------------------------------------------------------------------ */
 
-function GiveawayCard({ giveaway, now }) {
+function GiveawayCard({ giveaway, now, onEntered }) {
   const [open, setOpen] = useState(false);
   const [playerTag, setPlayerTag] = useState('');
   const [token, setToken] = useState('');
@@ -181,6 +181,8 @@ function GiveawayCard({ giveaway, now }) {
         pushSubscription,
       });
       setSuccess(res?.data?.data || { entered: true });
+      // Refresh the list so the entry count reflects this entry right away.
+      onEntered?.();
     } catch (err) {
       setError(err?.response?.data?.error || 'Something went wrong. Please try again shortly.');
     } finally {
@@ -363,28 +365,35 @@ function GiveawayPage() {
   const [giveaways, setGiveaways] = useState([]);
   const [now, setNow] = useState(Date.now());
 
+  // Fetch the list. `silent` keeps the page from flashing its skeleton during
+  // background polls / post-entry refreshes.
+  const fetchGiveaways = useCallback(async ({ silent = false } = {}) => {
+    try {
+      if (!silent) setLoading(true);
+      const res = await apiService.getGiveaways();
+      setGiveaways(res?.data?.data || []);
+    } catch {
+      if (!silent) setGiveaways([]);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  // Initial load.
+  useEffect(() => {
+    fetchGiveaways();
+  }, [fetchGiveaways]);
+
+  // Poll so entry counts and freshly-drawn winners stay live across users.
+  useEffect(() => {
+    const id = setInterval(() => fetchGiveaways({ silent: true }), 15000);
+    return () => clearInterval(id);
+  }, [fetchGiveaways]);
+
   // Tick every second so countdowns update live.
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        setLoading(true);
-        const res = await apiService.getGiveaways();
-        if (!cancelled) setGiveaways(res?.data?.data || []);
-      } catch {
-        if (!cancelled) setGiveaways([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const active = giveaways.filter((g) => g.status !== 'ended' && !(g.endAt && new Date(g.endAt).getTime() <= now));
@@ -426,13 +435,23 @@ function GiveawayPage() {
         ) : (
           <div className="space-y-5">
             {active.map((g) => (
-              <GiveawayCard key={g._id} giveaway={g} now={now} />
+              <GiveawayCard
+                key={g._id}
+                giveaway={g}
+                now={now}
+                onEntered={() => fetchGiveaways({ silent: true })}
+              />
             ))}
             {past.length > 0 && (
               <>
                 <h2 className="af-display text-xl mt-8 mb-1" style={{ color: '#e9d3a3' }}>Past giveaways</h2>
                 {past.map((g) => (
-                  <GiveawayCard key={g._id} giveaway={g} now={now} />
+                  <GiveawayCard
+                    key={g._id}
+                    giveaway={g}
+                    now={now}
+                    onEntered={() => fetchGiveaways({ silent: true })}
+                  />
                 ))}
               </>
             )}
