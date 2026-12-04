@@ -10,6 +10,7 @@ import { Giveaway, Clan } from '../models/index.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import cocApiService from '../services/cocApiService.js';
 import pushService from '../services/pushService.js';
+import giveawayService from '../services/giveawayService.js';
 import { isValidTag, normalizeTag } from '../utils/cocApiHelper.js';
 
 /* ------------------------------------------------------------------ */
@@ -336,40 +337,8 @@ export const drawWinners = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, error: 'No entries to draw from yet.' });
   }
 
-  // Fisher–Yates shuffle a copy, take the first N.
-  const pool = [...giveaway.entries];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const winners = pool.slice(0, Math.min(giveaway.numWinners, pool.length));
-
-  giveaway.winners = winners;
-  giveaway.status = 'ended';
-  await giveaway.save();
-
-  // Notify entrants who opted in — winners get a congrats, others the result.
-  const winnerTags = new Set(winners.map((w) => norm(w.playerTag)));
-  const winnerNames = winners.map((w) => w.playerName).join(', ');
-  await Promise.all(
-    giveaway.entries
-      .filter((e) => e.pushSubscription)
-      .map((e) => {
-        const won = winnerTags.has(norm(e.playerTag));
-        const payload = won
-          ? {
-              title: '🎉 You won!',
-              body: `Congratulations ${e.playerName}! You won "${giveaway.prize}" in ${giveaway.title}.`,
-              url: '/giveaway',
-            }
-          : {
-              title: 'Giveaway ended',
-              body: `${giveaway.title} has ended. Winner${winners.length > 1 ? 's' : ''}: ${winnerNames}.`,
-              url: '/giveaway',
-            };
-        return pushService.sendPush(e.pushSubscription, payload);
-      })
-  );
+  // Shared with the scheduler's auto-draw so selection is identical everywhere.
+  const winners = await giveawayService.drawWinners(giveaway);
 
   res.json({ success: true, data: { winners } });
 });

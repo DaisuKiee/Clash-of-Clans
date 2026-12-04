@@ -20,6 +20,9 @@ export default {
 
     // Capture daily clan/player snapshots at 2 AM (after data is fresh)
     snapshot: '0 2 * * *',
+
+    // Auto-draw winners for giveaways whose countdown has ended (every minute)
+    giveawayDraw: '* * * * *',
   },
 
   // Sync behavior settings

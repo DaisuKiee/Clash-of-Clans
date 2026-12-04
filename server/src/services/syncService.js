@@ -8,6 +8,7 @@ import { Clan, Player } from '../models/index.js';
 import clanService from './clanService.js';
 import playerService from './playerService.js';
 import snapshotService from './snapshotService.js';
+import giveawayService from './giveawayService.js';
 import logger from '../utils/logger.js';
 import syncConfig from '../config/sync.js';
 
@@ -55,6 +56,21 @@ class SyncService {
 
     // Capture daily historical snapshots
     this.scheduleJob('snapshot', syncConfig.schedules.snapshot, () => snapshotService.captureDaily());
+
+    // Auto-draw giveaway winners when their countdown ends. Runs every minute,
+    // so it's registered directly (not via scheduleJob) to avoid logging a
+    // start/complete line on every quiet tick — the draw itself logs only when
+    // it actually picks winners or closes an empty giveaway.
+    const giveawayJob = cron.schedule(syncConfig.schedules.giveawayDraw, async () => {
+      try {
+        await giveawayService.autoDrawExpired();
+      } catch (error) {
+        logger.error('Error auto-drawing giveaways:', error);
+        this.recordError('giveaway-draw', error);
+      }
+    });
+    this.jobs.set('giveaway-draw', giveawayJob);
+    logger.info(`Scheduled job 'giveaway-draw' with schedule: ${syncConfig.schedules.giveawayDraw}`);
 
     logger.info('Synchronization service initialized');
     logger.info('Scheduled jobs:', Array.from(this.jobs.keys()));
