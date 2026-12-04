@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Always Filipino - A proud Filipino Clash of Clans community uniting multiple clans under one banner" />
+    <title>Always Filipino | Clash of Clans Community</title>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Preloader: shown until the React app mounts and replaces #root's content. -->
+      <div id="app-preloader" style="
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 1.25rem;
+        background:
+          linear-gradient(180deg, rgba(26,18,8,.72), rgba(18,12,6,.9)),
+          url('/assets/backgrounds/preloader.jpg') center / cover no-repeat;
+        font-family: system-ui, sans-serif; color: #f5f1e8;">
+        <div style="
+          width: 56px; height: 56px; border-radius: 50%;
+          border: 5px solid rgba(255,215,0,.25); border-top-color: #ffd700;
+          animation: coc-preload-spin 0.9s linear infinite;
+          box-shadow: 0 4px 14px rgba(0,0,0,.5);"></div>
+        <p style="font-weight: 800; letter-spacing: .04em; text-shadow: 0 2px 4px rgba(0,0,0,.6);">
+          Always Filipino Clan Network
+        </p>
+      </div>
+      <style>
+        @keyframes coc-preload-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { #app-preloader div { animation: none; } }
+      </style>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

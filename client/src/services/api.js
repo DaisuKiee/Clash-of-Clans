@@ -1,0 +1,105 @@
+import axios from 'axios';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+// Create axios instance
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Request interceptor to add auth token
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+// Response interceptor for error handling
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Unauthorized - clear token and redirect to login
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
+// API methods
+const apiService = {
+  // Organizations (Always Filipino - read-only except description)
+  getOrganizations: () => api.get('/organizations'),
+  getOrganizationBySlug: (slug) => api.get(`/organizations/${slug}`),
+  getOrganizationStats: (slug) => api.get(`/organizations/${slug}/stats`),
+  updateOrganization: (id, data) => api.put(`/organizations/${id}`, data),
+
+  // Clans
+  getClans: (params) => api.get('/clans', { params }),
+  getClanBySlug: (slug) => api.get(`/clans/slug/${slug}`),
+  getClanByTag: (tag) => api.get(`/clans/tag/${tag}`),
+  getClanMembers: (slug, params) => api.get(`/clans/${slug}/members`, { params }),
+  getClanWar: (slug) => api.get(`/clans/${slug}/war`),
+  getClanWarLeague: (slug) => api.get(`/clans/${slug}/cwl`),
+  getCwlWar: (warTag) => api.get('/clans/cwl/war', { params: { warTag } }),
+  getCapitalRaids: (slug, limit = 5) => api.get(`/clans/${slug}/capital`, { params: { limit } }),
+  getClanHistory: (slug, days = 90) => api.get(`/clans/${slug}/history`, { params: { days } }),
+  createClan: (data) => api.post('/clans', data),
+  updateClan: (id, data) => api.put(`/clans/${id}`, data),
+  syncClan: (id) => api.post(`/clans/${id}/sync`),
+  deleteClan: (id) => api.delete(`/clans/${id}`),
+
+  // Players
+  getPlayerByTag: (tag) => api.get(`/players/${tag}`),
+  getPlayerHistory: (tag, days = 90) => api.get(`/players/${tag}/history`, { params: { days } }),
+  searchPlayers: (query, limit = 20) => api.get('/players/search', { params: { q: query, limit } }),
+  getLeaderboard: (criteria = 'trophies', limit = 100, clanTag = null) => 
+    api.get('/players/leaderboard', { params: { criteria, limit, clanTag } }),
+  syncPlayer: (tag) => api.post(`/players/${tag}/sync`),
+  bulkSyncPlayers: (playerTags) => api.post('/players/sync/bulk', { playerTags }),
+
+  // Game (global CoC data)
+  getGoldPass: () => api.get('/game/goldpass'),
+  getNews: () => api.get('/game/news'),
+
+  // Auth
+  login: (credentials) => api.post('/auth/login', credentials),
+  register: (data) => api.post('/auth/register', data),
+  getMe: () => api.get('/auth/me'),
+  updatePassword: (data) => api.put('/auth/password', data),
+  getAdministrators: () => api.get('/auth/admins'),
+  updateAdministrator: (id, data) => api.put(`/auth/admins/${id}`, data),
+  deleteAdministrator: (id) => api.delete(`/auth/admins/${id}`),
+
+  // Announcements
+  getAnnouncements: (params) => api.get('/announcements', { params }),
+  getAnnouncementById: (id) => api.get(`/announcements/${id}`),
+  createAnnouncement: (data) => api.post('/announcements', data),
+  updateAnnouncement: (id, data) => api.put(`/announcements/${id}`, data),
+  deleteAnnouncement: (id) => api.delete(`/announcements/${id}`),
+
+  // Synchronization
+  getSyncStatus: () => api.get('/sync/status'),
+  getScheduledJobs: () => api.get('/sync/jobs'),
+  getSyncErrors: () => api.get('/sync/errors'),
+  syncAllClans: () => api.post('/sync/clans'),
+  syncAllPlayers: () => api.post('/sync/players'),
+  syncFull: () => api.post('/sync/full'),
+  captureSnapshot: () => api.post('/sync/snapshot'),
+  syncClanByTag: (clanTag) => api.post(`/sync/clan/${clanTag}`),
+  syncPlayerByTag: (playerTag) => api.post(`/sync/player/${playerTag}`),
+};
+
+export default apiService;
